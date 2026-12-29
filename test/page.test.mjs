@@ -202,6 +202,53 @@ test('blocked storage does not break the page', () => {
   assert.deepEqual(b.names(), ['session_start', 'pageview'])
 })
 
+test('an unreachable analytics host raises no error on the page', async t => {
+  const errors = [], note = e => errors.push(e)
+  process.on('unhandledRejection', note)
+  t.after(() => process.off('unhandledRejection', note))
+  const b = browser({ beacon: false })
+  let calls = 0
+  b.window.fetch = () => { calls++; return Promise.reject(new TypeError('Failed to fetch')) }
+  b.run(analytics)
+  b.tick()
+  await new Promise(done => setTimeout(done, 20))
+  assert.equal(calls, 1)
+  assert.deepEqual(errors, [])
+})
+
+test('a browser without crypto.randomUUID still gets one valid anonymous id', () => {
+  const b = browser()
+  b.window.crypto = {}
+  b.run(analytics)
+  b.tick()
+  assert.match(b.data.get('dawn-anon-id'), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+  assert.equal(b.events()[0].distinct_id, b.data.get('dawn-anon-id'))
+})
+
+test('opting back in counts again from the next visit, under a new id', () => {
+  const first = track()
+  const old = first.data.get('dawn-anon-id')
+  first.run('DA.setOptOut(true)')
+  first.run('DA.setOptOut(false)')
+  const next = track({ store: Object.fromEntries(first.data) })
+  next.tick()
+  assert.ok(next.names().includes('pageview'))
+  assert.notEqual(next.events()[0].distinct_id, old)
+})
+
+// Known bugs, reported and not fixed here: .planning/audits/drift-2026-12-29.md findings 1 and 2.
+test('events ask PostHog to drop the IP address', { todo: 'the inlined module is v1.1.0, before the IP guardrails' }, () => {
+  const b = track()
+  b.tick()
+  for (const e of b.events()) {
+    assert.equal(e.properties.$ip, '0.0.0.0', e.event)
+    assert.equal(e.properties.$geoip_disable, true, e.event)
+  }
+})
+test('the page has a control that calls the opt-out it promises', { todo: 'nothing calls DA.setOptOut' }, () => {
+  assert.match(html.replace(/\/\*[\s\S]*?\*\//g, ''), /DA\.setOptOut\(/)
+})
+
 // ---- search and sharing
 
 test('canonical, og:url, sitemap, robots and the publish host name the same site', () => {
