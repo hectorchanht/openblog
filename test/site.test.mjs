@@ -142,7 +142,7 @@ test('check-site.py passes this tree and goes red for each way the landing can b
       roadmap: html.replace(/ROADMAP|路線圖/g, ''),
       lang: html.replace(/<button class="btn langbtn"[\s\S]*?<\/button>/, ''),
       og: html.replace(/<meta property="og:image" [^>]*>/, ''),
-      assets: html.replace('src="/favicon-32.png"', 'src="/gone.png"'),
+      assets: html.replace('src="/favicon.svg"', 'src="/gone.png"'),
     }
     for (const [name, broken] of Object.entries(breaks)) {
       assert.notEqual(broken, html, `${name}: nothing was broken`)
